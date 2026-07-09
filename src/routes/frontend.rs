@@ -53,9 +53,28 @@ async fn login(
     Ok((jar.add(cookie), Redirect::to("/")))
 }
 
-async fn index(maybe_user: Option<User>) -> Result<Response, AppError> {
+}
+
+#[derive(Template)]
+#[template(path = "index.html")]
+struct IndexTemplate {
+    pub username: String,
+    pub portfolio: Vec<crate::models::PortfolioAsset>,
+}
+
+async fn index(
+    maybe_user: Option<User>,
+    repository: Repository,
+) -> Result<Response, AppError> {
     match maybe_user {
-        Some(user) => Ok(Html(format!("Hello, {}", user.username())).into_response()),
+        Some(user) => {
+            let portfolio = repository.get_portfolio(user.id()).await?;
+            let template = IndexTemplate {
+                username: user.username(),
+                portfolio,
+            };
+            Ok(Html(template.render()?).into_response())
+        }
         None => Ok(Redirect::to("/login").into_response()),
     }
 }

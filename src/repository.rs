@@ -2,7 +2,7 @@ use std::convert::Infallible;
 
 use axum::extract::FromRequestParts;
 use sqlx::PgPool;
-
+use crate::models::{Asset, UserRecord, Transaction, PortfolioAsset};
 use crate::{
     app::AppState,
     models::{Asset, UserRecord},
@@ -83,6 +83,62 @@ impl Repository {
     }
 }
 
+
+    pub async fn list_transactions(&self, user_id: uuid::Uuid) -> sqlx::Result<Vec<Transaction>> {
+        sqlx::query_as!(
+            Transaction,
+            "SELECT id, user_id, asset_id, quantity, price, transaction_type, created_at
+             FROM transactions
+             WHERE user_id = $1
+             ORDER BY created_at DESC;",
+            user_id
+        )
+        .fetch_all(&self.db)
+        .await
+    }
+
+    pub async fn create_transaction(
+        &self,
+        user_id: uuid::Uuid,
+        asset_id: uuid::Uuid,
+        quantity: f64,
+        price: f64,
+        transaction_type: &str,
+    ) -> sqlx::Result<Transaction> {
+        sqlx::query_as!(
+            Transaction,
+            "INSERT INTO transactions (user_id, asset_id, quantity, price, transaction_type)
+             VALUES ($1, $2, $3, $4, $5)
+             RETURNING id, user_id, asset_id, quantity, price, transaction_type, created_at;",
+            user_id,
+            asset_id,
+            quantity,
+            price,
+            transaction_type
+        )
+        .fetch_one(&self.db)
+        .await
+    }
+
+    pub async fn get_portfolio(&self, user_id: uuid::Uuid) -> sqlx::Result<Vec<PortfolioAsset>> {
+        // Esta query precisa ajustar baseada no esquema que definimos anteriormente
+        // Como o Rust é estrito, garantir que os nomes das colunas batem com PortfolioAsset
+        sqlx::query_as!(
+            PortfolioAsset,
+            "SELECT 
+                a.name as "asset_name!",
+                SUM(t.quantity) as "quantity!",
+                AVG(t.price) as "average_price!",
+                (SUM(t.quantity) * MAX(a.unit_value)) as "current_value!"
+             FROM transactions t
+             JOIN assets a ON t.asset_id = a.id
+             WHERE t.user_id = $1
+             GROUP BY a.name;",
+            user_id
+        )
+        .fetch_all(&self.db)
+        .await
+    }
 impl FromRequestParts<AppState> for Repository {
     type Rejection = Infallible;
 
